@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useStore } from "../store";
 import { Bar, Chips, Empty, TopBar } from "../components/ui";
 import { WEEKDAY_SHORT, addDays, fmtDuration, fmtShortDate, secondsByDay, startOfDay, startOfMonth, startOfWeek, sumSessions, dayKey } from "../lib/time";
-import { answeredQuestionsBetween, goalProgress, performanceByTopic } from "../lib/stats";
+import { answeredQuestionsBetween, goalProgress, loggedQuestionsBetween, performanceByTopic } from "../lib/stats";
 
 type Period = "semana" | "mes" | "total";
 
@@ -21,9 +21,11 @@ export default function Stats() {
   const month = sumSessions(s.sessions, startOfMonth(now), to);
   const total = sumSessions(s.sessions, 0, to);
   const activeDays = new Set(inPeriod.map((x) => dayKey(x.start))).size;
-  const q = answeredQuestionsBetween(s.lists, from, Infinity);
+  const inApp = answeredQuestionsBetween(s.lists, from, Infinity);
+  const outside = loggedQuestionsBetween(s.questionLogs, from, Infinity);
+  const q = { total: inApp.total + outside.total, correct: inApp.correct + outside.correct };
   const goalsDone = s.goals.filter((g) => !g.paused).filter((g) => {
-    const p = goalProgress(g, s.sessions, s.lists, now);
+    const p = goalProgress(g, s.sessions, s.lists, now, s.questionLogs);
     return p.done >= p.target;
   }).length;
 
@@ -57,6 +59,14 @@ export default function Stats() {
       if (a.correct) cur.c++;
       subjQ.set(key, cur);
     }
+  }
+  for (const l of s.questionLogs) {
+    if (l.date < dayKey(from || 0)) continue;
+    const key = l.subjectId ?? "_";
+    const cur = subjQ.get(key) ?? { t: 0, c: 0 };
+    cur.t += l.total;
+    cur.c += l.correct;
+    subjQ.set(key, cur);
   }
 
   // Evolução: aproveitamento por lista finalizada (últimas 10)
@@ -143,6 +153,7 @@ export default function Stats() {
           <div className="card stat">
             <span className="stat-label muted">Questões resolvidas</span>
             <span className="stat-value">{q.total}</span>
+            {outside.total > 0 && <span className="tiny muted">{outside.total} fora do app (TEC etc.)</span>}
           </div>
           <div className="card stat">
             <span className="stat-label muted">Acertos</span>

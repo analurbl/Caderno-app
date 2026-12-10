@@ -152,7 +152,7 @@ export default function Home() {
           </div>
         ) : (
           planGoals.slice(0, 4).map((g) => {
-            const p = goalProgress(g, s.sessions, s.lists, now);
+            const p = goalProgress(g, s.sessions, s.lists, now, s.questionLogs);
             const sub = s.subjects.find((x) => x.id === g.subjectId);
             const name = g.type === "subject_time" ? sub?.name ?? "Matéria" : g.type === "weekly_time" ? "Tempo na semana" : g.type === "weekly_questions" ? "Questões na semana" : "Assuntos na semana";
             const done = p.done >= p.target;

@@ -3,7 +3,7 @@ import { useStore } from "../store";
 import { Icon, Sheet, TopBar, confirmAction } from "../components/ui";
 import { WEEKDAY_SHORT, addDays, dayKey, fmtDuration, fmtLongDate, monthLabel, parseDayKey, secondsByDay, startOfDay } from "../lib/time";
 import { dailyTargetMin } from "../lib/stats";
-import { itemsOn } from "../lib/plan";
+import { activePlan, itemsOn } from "../lib/plan";
 import { PlanBlocks } from "../components/PlanBlocks";
 import type { StudySession } from "../types";
 
@@ -25,9 +25,9 @@ export default function CalendarPage() {
   const maxSec = Math.max(3600, ...[...byDay.values()]);
 
   const reviewDays = new Set(s.reviews.map((r) => r.date));
-  const planDays = new Set(s.plan.filter((p) => p.kind !== "marco").map((p) => p.date));
-  const markDays = new Set(s.plan.filter((p) => p.kind === "marco").map((p) => p.date));
-  const listDays = new Set(s.lists.filter((l) => l.finishedAt).map((l) => dayKey(l.finishedAt!)));
+  const planDays = new Set(activePlan(s.plan).filter((p) => p.kind !== "marco").map((p) => p.date));
+  const markDays = new Set(activePlan(s.plan).filter((p) => p.kind === "marco").map((p) => p.date));
+  const listDays = new Set([...s.lists.filter((l) => l.finishedAt).map((l) => dayKey(l.finishedAt!)), ...s.questionLogs.map((l) => l.date)]);
 
   const sel = parseDayKey(selected);
   const selSessions = s.sessions.filter((x) => dayKey(x.start) === selected).sort((a, b) => a.start - b.start);
@@ -36,6 +36,8 @@ export default function CalendarPage() {
   const selReviews = s.reviews.filter((r) => r.date === selected);
   const selPlan = itemsOn(s.plan, selected);
   const selLists = s.lists.filter((l) => l.finishedAt && dayKey(l.finishedAt) === selected);
+  const selLogs = s.questionLogs.filter((l) => l.date === selected);
+  const [logOpen, setLogOpen] = useState(false);
   const isFuture = selected > todayKey;
   const isRest = !s.prefs.studyDays.includes(sel.getDay());
 
@@ -174,14 +176,50 @@ export default function CalendarPage() {
               </span>
             </div>
           ))}
+          {selLogs.length > 0 && (
+            <>
+              <span className="label">Questões fora do app</span>
+              {selLogs.map((l) => (
+                <div key={l.id} className="list-item small">
+                  <span aria-hidden>✎</span>
+                  <div className="grow" style={{ minWidth: 0 }}>
+                    <div className="truncate">{l.label}</div>
+                    <div className="tiny muted">
+                      {s.subjects.find((x) => x.id === l.subjectId)?.name ?? "Sem matéria"}
+                      {l.source ? ` · ${l.source}` : ""}
+                    </div>
+                  </div>
+                  <span className={`pill ${l.correct / l.total >= 0.7 ? "ok" : l.correct / l.total < 0.5 ? "bad" : "warn"}`}>
+                    {l.correct}/{l.total}
+                  </span>
+                  <button
+                    className="icon-btn"
+                    aria-label={`Remover registro ${l.label}`}
+                    onClick={async () => (await confirmAction(`Remover o registro "${l.label}" (${l.correct}/${l.total})?`)) && s.removeQuestionLog(l.id)}
+                  >
+                    <Icon name="x" size={18} />
+                  </button>
+                </div>
+              ))}
+              <span className="tiny muted">
+                Total do dia: {selLogs.reduce((a, l) => a + l.correct, 0)}/{selLogs.reduce((a, l) => a + l.total, 0)} acertos
+              </span>
+            </>
+          )}
           {!isFuture && (
-            <button className="btn btn-ghost btn-block" onClick={() => setEditing("new")}>
-              <Icon name="plus" /> Registrar sessão manualmente
-            </button>
+            <div className="grid-2">
+              <button className="btn btn-ghost" onClick={() => setEditing("new")}>
+                <Icon name="plus" /> Sessão
+              </button>
+              <button className="btn btn-ghost" onClick={() => setLogOpen(true)}>
+                <Icon name="plus" /> Questões feitas
+              </button>
+            </div>
           )}
         </section>
       </main>
       <SessionSheet session={editing} day={selected} onClose={() => setEditing(null)} />
+      <QuestionLogSheet open={logOpen} day={selected} onClose={() => setLogOpen(false)} />
     </>
   );
 }
@@ -275,6 +313,70 @@ function SessionSheet({ session, day, onClose }: { session: StudySession | "new"
             <Icon name="trash" /> Excluir registro
           </button>
         )}
+      </form>
+    </Sheet>
+  );
+}
+
+/** Registro de questões resolvidas fora do app (TEC, QConcursos, apostila...). */
+function QuestionLogSheet({ open, day, onClose }: { open: boolean; day: string; onClose: () => void }) {
+  const subjects = useStore((s) => s.subjects);
+  const [label, setLabel] = useState("");
+  const [subjectId, setSubjectId] = useState("");
+  const [total, setTotal] = useState("");
+  const [correct, setCorrect] = useState("");
+  const [source, setSource] = useState("");
+  const [error, setError] = useState("");
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const t = parseInt(total, 10);
+    const c = parseInt(correct, 10);
+    if (!t || t <= 0) return setError("Informe quantas questões você fez.");
+    if (Number.isNaN(c) || c < 0 || c > t) return setError("Os acertos precisam estar entre 0 e o total.");
+    const sub = subjects.find((x) => x.id === subjectId);
+    useStore.getState().addQuestionLog({ date: day, label: label.trim() || sub?.name || "Questões", total: t, correct: c, subjectId: sub?.id, source: source.trim() || undefined });
+    setLabel("");
+    setTotal("");
+    setCorrect("");
+    setError("");
+    onClose();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title="Questões feitas fora do app">
+      <form className="stack" onSubmit={submit} noValidate>
+        <label className="field">
+          <span>Matéria</span>
+          <select className="select" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
+            <option value="">Sem matéria</option>
+            {subjects.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Assunto ou descrição</span>
+          <input className="input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ex.: Lei 8.080 – questões reais" />
+        </label>
+        <div className="grid-2">
+          <label className="field">
+            <span>Questões</span>
+            <input className="input" inputMode="numeric" value={total} onChange={(e) => setTotal(e.target.value.replace(/\D/g, ""))} />
+          </label>
+          <label className="field">
+            <span>Acertos</span>
+            <input className="input" inputMode="numeric" value={correct} onChange={(e) => setCorrect(e.target.value.replace(/\D/g, ""))} />
+          </label>
+        </div>
+        <label className="field">
+          <span>Onde (opcional)</span>
+          <input className="input" value={source} onChange={(e) => setSource(e.target.value)} placeholder="TEC, QConcursos, apostila..." />
+        </label>
+        {error && <p className="field-error">{error}</p>}
+        <button className="btn btn-primary btn-block" type="submit">
+          Salvar
+        </button>
       </form>
     </Sheet>
   );

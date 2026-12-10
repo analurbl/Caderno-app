@@ -1,4 +1,4 @@
-import type { Banca, GoalType, Notebook, PlanKind, Preferences, Priority, StudySession, Subject, Topic, TopicStatus } from "../types";
+import type { Banca, GoalType, Notebook, PlanKind, PlanPeriod, Preferences, Priority, StudySession, Subject, Topic, TopicStatus } from "../types";
 import { parseDayKey } from "./time";
 
 /**
@@ -18,11 +18,11 @@ export interface StudyKit {
   subjects: { id: string; notebookId: string; name: string; priority?: Priority; goalMinPerWeek?: number }[];
   topics: { id: string; subjectId: string; name: string; description?: string; notes?: string; status?: TopicStatus; lastReview?: string }[];
   /** Horário local: `date` aaaa-mm-dd e `time` hh:mm. */
-  sessions?: { id: string; date: string; time: string; minutes: number; subjectId?: string; topicId?: string; note?: string }[];
+  sessions?: { id: string; date: string; time: string; minutes: number; notebookId?: string; subjectId?: string; topicId?: string; note?: string }[];
   goals?: { id: string; type: GoalType; target: number; subjectId?: string; days?: number[] }[];
   reviews?: { id: string; topicId: string; date: string }[];
   /** Cronograma: blocos por dia, opcionalmente ligados a matéria e assunto. */
-  plan?: { id: string; date: string; start?: string; end?: string; title: string; kind: PlanKind; notebookId?: string; subjectId?: string; topicId?: string; note?: string }[];
+  plan?: { id: string; date: string; start?: string; end?: string; period?: PlanPeriod; title: string; kind: PlanKind; notebookId?: string; subjectId?: string; topicId?: string; note?: string }[];
 }
 
 declare const __KIT__: StudyKit | null;
@@ -83,7 +83,7 @@ export function kitToRecords(k: StudyKit, now = Date.now()) {
       id: s.id,
       subjectId: s.subjectId,
       topicId: s.topicId,
-      notebookId: s.subjectId ? subjectNb.get(s.subjectId) : undefined,
+      notebookId: s.subjectId ? subjectNb.get(s.subjectId) : s.notebookId,
       start,
       end: start + s.minutes * 60_000,
       durationSec: s.minutes * 60,

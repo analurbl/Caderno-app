@@ -16,6 +16,7 @@ export default function SubjectView() {
   const allTopics = useStore((s) => s.topics);
   const sessions = useStore((s) => s.sessions);
   const lists = useStore((s) => s.lists);
+  const logs = useStore((s) => s.questionLogs);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -48,6 +49,11 @@ export default function SubjectView() {
         if (a.correct) correct++;
       }
     }
+  }
+  for (const l of logs) {
+    if (l.subjectId !== sub.id) continue;
+    total += l.total;
+    correct += l.correct;
   }
   const { updateSubject, removeSubject, moveSubject } = useStore.getState();
 

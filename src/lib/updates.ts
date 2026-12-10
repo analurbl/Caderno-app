@@ -1,4 +1,4 @@
-import type { Banca, Question } from "../types";
+import type { Banca, Question, QuestionLog } from "../types";
 import type { StudyKit } from "./kit";
 
 /**
@@ -18,6 +18,10 @@ export interface StudyUpdate {
   reviews?: NonNullable<StudyKit["reviews"]>;
   plan?: NonNullable<StudyKit["plan"]>;
   planDone?: string[];
+  /** Blocos antigos substituídos por novos: o antigo fica guardado e some da tela (blocos já feitos não são substituídos). */
+  planReplace?: { id: string; by: string }[];
+  /** Questões resolvidas fora do app. */
+  questionLogs?: QuestionLog[];
   errors?: { id: string; subjectId?: string; banca?: Banca; choice?: string; question: Omit<Question, "id" | "reported"> }[];
 }
 

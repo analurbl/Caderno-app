@@ -1,4 +1,4 @@
-import type { ErrorEntry, Goal, ID, QuestionList, StudySession, Subject, Topic } from "../types";
+import type { ErrorEntry, Goal, ID, QuestionList, QuestionLog, StudySession, Subject, Topic } from "../types";
 import { dayKey, startOfDay, startOfWeek, addDays, sumSessions } from "./time";
 
 export const STATUS_LABEL: Record<Topic["status"], string> = {
@@ -51,6 +51,20 @@ export function answeredQuestionsBetween(lists: QuestionList[], from: number, to
   return { total, correct };
 }
 
+/** Questões feitas fora do app no intervalo [from, to) (datas aaaa-mm-dd no fuso local). */
+export function loggedQuestionsBetween(logs: QuestionLog[], from: number, to: number, subjectId?: ID): { total: number; correct: number } {
+  const a = dayKey(from);
+  const b = to === Infinity ? "9999-12-31" : dayKey(to - 1);
+  let total = 0;
+  let correct = 0;
+  for (const l of logs) {
+    if (l.date < a || l.date > b || (subjectId && l.subjectId !== subjectId)) continue;
+    total += l.total;
+    correct += l.correct;
+  }
+  return { total, correct };
+}
+
 export interface GoalProgress {
   goal: Goal;
   done: number;
@@ -60,7 +74,7 @@ export interface GoalProgress {
   activeToday: boolean;
 }
 
-export function goalProgress(goal: Goal, sessions: StudySession[], lists: QuestionList[], now = Date.now()): GoalProgress {
+export function goalProgress(goal: Goal, sessions: StudySession[], lists: QuestionList[], now = Date.now(), logs: QuestionLog[] = []): GoalProgress {
   const today = startOfDay(now);
   const week = startOfWeek(now);
   const nextWeek = addDays(week, 7);
@@ -80,7 +94,7 @@ export function goalProgress(goal: Goal, sessions: StudySession[], lists: Questi
         activeToday,
       };
     case "weekly_questions":
-      return { goal, done: answeredQuestionsBetween(lists, week, nextWeek).total, target: goal.target, unit: "questões", period: "semana", activeToday };
+      return { goal, done: answeredQuestionsBetween(lists, week, nextWeek).total + loggedQuestionsBetween(logs, week, nextWeek).total, target: goal.target, unit: "questões", period: "semana", activeToday };
     case "weekly_topics": {
       const set = new Set(sessions.filter((s) => s.start >= week && s.start < nextWeek && s.topicId).map((s) => s.topicId));
       return { goal, done: set.size, target: goal.target, unit: "assuntos", period: "semana", activeToday };

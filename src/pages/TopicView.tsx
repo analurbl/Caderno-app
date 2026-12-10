@@ -5,6 +5,7 @@ import { Chips, Empty, Icon, TopBar, askText, confirmAction } from "../component
 import { addDays, dayKey, fmtDuration, fmtShortDate } from "../lib/time";
 import { STATUS_LABEL, topicSeconds } from "../lib/stats";
 import { PlanBlocks } from "../components/PlanBlocks";
+import { activePlan } from "../lib/plan";
 import type { TopicStatus } from "../types";
 
 export default function TopicView() {
@@ -13,7 +14,7 @@ export default function TopicView() {
   const sub = useStore((s) => s.subjects.find((x) => x.id === topic?.subjectId));
   const sessions = useStore((s) => s.sessions);
   const allReviews = useStore((s) => s.reviews);
-  const plan = useStore((s) => s.plan);
+  const plan = activePlan(useStore((s) => s.plan));
   const errors = useStore((s) => s.errors);
   const reviews = allReviews.filter((r) => r.topicId === id);
   const saved = errors.filter((e) => e.subjectId === topic?.subjectId && e.question.assunto.toLowerCase() === topic?.name.toLowerCase());

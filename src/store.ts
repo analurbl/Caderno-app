@@ -9,6 +9,7 @@ import type {
   ID,
   Notebook,
   PlanItem,
+  QuestionLog,
   Preferences,
   QuestionList,
   Review,
@@ -60,6 +61,7 @@ export interface State {
   errors: ErrorEntry[];
   reviews: Review[];
   plan: PlanItem[];
+  questionLogs: QuestionLog[];
   /** Últimas atualizações recebidas pelo canal (para o aviso no início). */
   updateLog: { id: string; title: string; summary: string; at: number }[];
   lastContext?: { notebookId?: ID; subjectId?: ID; topicId?: ID };
@@ -115,6 +117,8 @@ interface Actions {
   setAnswer(listId: ID, qid: ID, a: Partial<Answer>): void;
   reportQuestion(listId: ID, qid: ID, reason: string): void;
   removeList(id: ID): void;
+  addQuestionLog(l: Omit<QuestionLog, "id">): void;
+  removeQuestionLog(id: ID): void;
 
   addErrors(e: Omit<ErrorEntry, "id" | "addedAt">[]): void;
   updateError(id: ID, p: Partial<ErrorEntry>): void;
@@ -136,6 +140,7 @@ const emptyData = (): Omit<State, "account" | "loggedIn" | "prefs"> => ({
   errors: [],
   reviews: [],
   plan: [],
+  questionLogs: [],
   updateLog: [],
   lastContext: undefined,
 });
@@ -200,7 +205,7 @@ export const useStore = create<State & Actions>()(
         const pending = updates.filter((u) => !get().prefs.appliedUpdates.includes(u.id));
         if (!pending.length) return 0;
         set((s) => {
-          let { topics, sessions, reviews, plan, errors } = s;
+          let { topics, sessions, reviews, plan, errors, questionLogs } = s;
           const now = Date.now();
           const subNb = new Map(s.subjects.map((x) => [x.id, x.notebookId]));
           const fmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" });
@@ -209,12 +214,19 @@ export const useStore = create<State & Actions>()(
             const topicIds = new Set(topics.map((t) => t.id));
             topics = [...topics, ...r.topics.filter((t) => !topicIds.has(t.id) && subNb.has(t.subjectId))];
             const sessionIds = new Set(sessions.map((x) => x.id));
-            sessions = [...sessions, ...r.sessions.filter((x) => !sessionIds.has(x.id)).map((x) => ({ ...x, notebookId: x.subjectId ? subNb.get(x.subjectId) : undefined }))];
+            sessions = [...sessions, ...r.sessions.filter((x) => !sessionIds.has(x.id)).map((x) => ({ ...x, notebookId: x.subjectId ? subNb.get(x.subjectId) : x.notebookId }))];
             const reviewIds = new Set(reviews.map((x) => x.id));
             reviews = [...reviews, ...(u.reviews ?? []).filter((x) => !reviewIds.has(x.id)).map((x) => ({ ...x, done: false }))];
             const planIds = new Set(plan.map((x) => x.id));
             plan = [...plan, ...(u.plan ?? []).filter((x) => !planIds.has(x.id)).map((x) => ({ ...x, start: x.start ?? "", end: x.end ?? "", done: false }))];
             if (u.planDone?.length) plan = plan.map((p) => (u.planDone!.includes(p.id) && !p.done ? { ...p, done: true, doneAt: now } : p));
+            for (const r of u.planReplace ?? []) {
+              // Só substitui se o bloco novo existe e o antigo ainda não foi feito; nada é apagado.
+              if (!plan.some((p) => p.id === r.by)) continue;
+              plan = plan.map((p) => (p.id === r.id && !p.done && !p.replacedBy ? { ...p, replacedBy: r.by } : p));
+            }
+            const logIds = new Set(questionLogs.map((l) => l.id));
+            questionLogs = [...questionLogs, ...(u.questionLogs ?? []).filter((l) => !logIds.has(l.id) && l.total > 0 && l.correct >= 0 && l.correct <= l.total)];
             for (const patch of u.topicPatches ?? []) {
               topics = topics.map((t) => {
                 if (t.id !== patch.topicId) return t;
@@ -248,7 +260,8 @@ export const useStore = create<State & Actions>()(
             reviews,
             plan,
             errors,
-            updateLog: [...pending.map((u) => ({ id: u.id, title: u.title, summary: u.summary ?? "", at: now })), ...s.updateLog].slice(0, 10),
+            questionLogs,
+            updateLog: [...[...pending].reverse().map((u) => ({ id: u.id, title: u.title, summary: u.summary ?? "", at: now })), ...s.updateLog].slice(0, 10),
             prefs: { ...s.prefs, appliedUpdates: [...s.prefs.appliedUpdates, ...pending.map((u) => u.id)] },
           };
         });
@@ -523,6 +536,8 @@ export const useStore = create<State & Actions>()(
           ),
         })),
       removeList: (id) => set((s) => ({ lists: s.lists.filter((l) => l.id !== id) })),
+      addQuestionLog: (l) => set((s) => ({ questionLogs: [...s.questionLogs, { ...l, id: uid() }] })),
+      removeQuestionLog: (id) => set((s) => ({ questionLogs: s.questionLogs.filter((l) => l.id !== id) })),
 
       /* Caderno de erros */
       addErrors: (entries) =>

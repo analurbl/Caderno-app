@@ -4,6 +4,7 @@ import { useStore } from "./store";
 import { BottomNav, Mascot, Sheet, confirmAction } from "./components/ui";
 import { DialogHost } from "./components/dialog";
 import { fetchUpdates } from "./lib/updates";
+import { BUNDLED_KIT } from "./lib/kit";
 import { activeElapsed, fmtDuration } from "./lib/time";
 import Welcome from "./pages/Welcome";
 import { Login, SignUp } from "./pages/Auth";
@@ -36,7 +37,9 @@ export default function App() {
 
   useTheme(prefs.theme, prefs.reduceMotion);
   useHeartbeat();
-  useUpdatesSync(loggedIn && Boolean(account));
+  // As atualizações complementam o plano: só são aplicadas depois que o plano embutido foi carregado.
+  const kitReady = useStore((s) => !BUNDLED_KIT || s.prefs.appliedKits.includes(BUNDLED_KIT.id));
+  useUpdatesSync(loggedIn && Boolean(account) && kitReady);
 
   if (!loggedIn || !account) {
     return (

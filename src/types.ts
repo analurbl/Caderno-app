@@ -212,6 +212,24 @@ export interface PlanItem {
   subjectId?: ID;
   topicId?: ID;
   note?: string;
+  /** Período do dia, para blocos sem horário fixo. */
+  period?: PlanPeriod;
+  /** Bloco substituído por outro (fica guardado, mas não aparece no cronograma). */
+  replacedBy?: ID;
   done: boolean;
   doneAt?: number;
+}
+
+export type PlanPeriod = "manha" | "tarde" | "noite";
+
+/** Questões resolvidas fora do app (TEC, QConcursos, apostilas...). */
+export interface QuestionLog {
+  id: ID;
+  date: string; // aaaa-mm-dd
+  label: string;
+  total: number;
+  correct: number;
+  subjectId?: ID;
+  topicId?: ID;
+  source?: string;
 }

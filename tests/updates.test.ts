@@ -53,5 +53,55 @@ describe("canal de atualizações", () => {
     expect(s.errors[0]).toMatchObject({ id: "e1", notebookId: "n", choice: "A", status: "pendente" });
     expect(s.errors[0].question.id).toBe("e1");
     expect(s.updateLog[0]).toMatchObject({ id: "u1", title: "Quarta, 25/11" });
+    useStore.getState().applyUpdates([{ id: "u3", createdAt: "2026-11-26T15:00:00Z", title: "A", sessions: [{ id: "g", date: "2026-11-26", time: "07:30", minutes: 60, notebookId: "n" }] }, { id: "u4", createdAt: "2026-11-27T15:00:00Z", title: "B" }]);
+    expect(useStore.getState().updateLog[0].id).toBe("u4");
+    expect(useStore.getState().sessions.find((x) => x.id === "g")?.notebookId).toBe("n");
+  });
+});
+
+describe("questões fora do app e substituição de blocos", () => {
+  beforeEach(() => {
+    useStore.getState().deleteAllData();
+    useStore.getState().applyKit({
+      ...base,
+      plan: [
+        ...base.plan,
+        { id: "old", date: "2026-12-14", start: "09:10", end: "10:40", title: "Antigo", kind: "estudo" as const, subjectId: "s" },
+        { id: "feito", date: "2026-12-15", start: "09:10", end: "10:40", title: "Já feito", kind: "estudo" as const, subjectId: "s" },
+      ],
+    });
+    useStore.getState().setPlanDone("feito", true);
+  });
+
+  it("guarda o bloco antigo e só esconde; não substitui bloco feito; conta questões fora do app", async () => {
+    const { blocksOn } = await import("../src/lib/plan");
+    const { goalProgress } = await import("../src/lib/stats");
+    useStore.getState().applyUpdates([
+      {
+        id: "u2",
+        createdAt: "2026-12-10T20:00:00Z",
+        title: "10/12",
+        plan: [
+          { id: "new", date: "2026-12-14", period: "tarde", title: "Novo", kind: "estudo", subjectId: "s" },
+          { id: "new2", date: "2026-12-15", period: "tarde", title: "Novo 2", kind: "estudo", subjectId: "s" },
+        ],
+        planReplace: [
+          { id: "old", by: "new" },
+          { id: "feito", by: "new2" },
+          { id: "x", by: "nao-existe" },
+        ],
+        questionLogs: [
+          { id: "q1", date: "2026-12-10", label: "TEC", total: 10, correct: 8, subjectId: "s" },
+          { id: "bad", date: "2026-12-10", label: "inválido", total: 5, correct: 9 },
+        ],
+      },
+    ]);
+    const s = useStore.getState();
+    expect(s.plan.find((p) => p.id === "old")).toMatchObject({ replacedBy: "new" });
+    expect(blocksOn(s.plan, "2026-12-14").map((p) => p.id)).toEqual(["new"]);
+    expect(s.plan.find((p) => p.id === "feito")?.replacedBy).toBeUndefined();
+    expect(s.questionLogs.map((l) => l.id)).toEqual(["q1"]);
+    const g = { id: "g", type: "weekly_questions" as const, target: 100, days: [], paused: false, createdAt: 0, history: [] };
+    expect(goalProgress(g, [], [], new Date(2026, 11, 10, 12).getTime(), s.questionLogs).done).toBe(10);
   });
 });

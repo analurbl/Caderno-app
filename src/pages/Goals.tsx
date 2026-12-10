@@ -9,6 +9,7 @@ export default function Goals() {
   const goals = useStore((s) => s.goals);
   const sessions = useStore((s) => s.sessions);
   const lists = useStore((s) => s.lists);
+  const logs = useStore((s) => s.questionLogs);
   const subjects = useStore((s) => s.subjects);
   const prefs = useStore((s) => s.prefs);
   const { updateGoal, removeGoal } = useStore.getState();
@@ -65,7 +66,7 @@ export default function Goals() {
         ) : (
           <div className="list">
             {goals.map((g) => {
-              const p = goalProgress(g, sessions, lists);
+              const p = goalProgress(g, sessions, lists, Date.now(), logs);
               const done = p.done >= p.target;
               const sub = subjects.find((x) => x.id === g.subjectId);
               return (

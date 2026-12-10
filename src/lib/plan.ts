@@ -1,4 +1,4 @@
-import type { PlanItem, PlanKind } from "../types";
+import type { PlanItem, PlanKind, PlanPeriod } from "../types";
 import { dayKey } from "./time";
 
 export const PLAN_KIND: Record<PlanKind, { label: string; pill: string }> = {
@@ -10,8 +10,20 @@ export const PLAN_KIND: Record<PlanKind, { label: string; pill: string }> = {
   marco: { label: "Data importante", pill: "bad" },
 };
 
+export const PERIOD_LABEL: Record<PlanPeriod, string> = { manha: "Manhã", tarde: "Tarde", noite: "Noite" };
+const PERIOD_SORT: Record<PlanPeriod, string> = { manha: "08:00", tarde: "14:00", noite: "20:00" };
+
+/** Blocos em vigor (os substituídos ficam guardados, mas fora da tela). */
+export function activePlan(plan: PlanItem[]): PlanItem[] {
+  return plan.filter((p) => !p.replacedBy);
+}
+
+const sortKey = (p: PlanItem) => p.start || (p.period ? PERIOD_SORT[p.period] : "00:00");
+
 export function itemsOn(plan: PlanItem[], date: string): PlanItem[] {
-  return plan.filter((p) => p.date === date).sort((a, b) => (a.start || "00:00").localeCompare(b.start || "00:00"));
+  return activePlan(plan)
+    .filter((p) => p.date === date)
+    .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
 }
 
 /** Blocos de estudo do dia (sem os marcos de dia inteiro). */
@@ -21,7 +33,7 @@ export function blocksOn(plan: PlanItem[], date: string): PlanItem[] {
 
 /** Próximo dia (a partir de amanhã) que tem blocos de estudo. */
 export function nextPlannedDay(plan: PlanItem[], after = dayKey()): string | null {
-  const days = plan.filter((p) => p.kind !== "marco" && p.date > after).map((p) => p.date).sort();
+  const days = activePlan(plan).filter((p) => p.kind !== "marco" && p.date > after).map((p) => p.date).sort();
   return days[0] ?? null;
 }
 
@@ -29,13 +41,14 @@ export function upcomingMilestones(plan: PlanItem[], from = dayKey(), withinDays
   const limit = new Date();
   limit.setDate(limit.getDate() + withinDays);
   const max = dayKey(limit);
-  return plan.filter((p) => p.kind === "marco" && p.date >= from && p.date <= max).sort((a, b) => a.date.localeCompare(b.date));
+  return activePlan(plan).filter((p) => p.kind === "marco" && p.date >= from && p.date <= max).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 export function fmtSpan(p: PlanItem): string {
-  if (!p.start) return "Dia todo";
   const f = (t: string) => t.replace(/^0/, "").replace(":00", "h").replace(":", "h");
-  return p.end ? `${f(p.start)}–${f(p.end)}` : f(p.start);
+  const span = p.start ? (p.end ? `${f(p.start)}–${f(p.end)}` : f(p.start)) : "";
+  if (p.period) return span ? `${PERIOD_LABEL[p.period]} · ${span}` : PERIOD_LABEL[p.period];
+  return span || "Dia todo";
 }
 
 /** Para onde o botão do bloco leva: estudar com cronômetro ou praticar questões. */
